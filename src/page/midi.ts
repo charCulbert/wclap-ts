@@ -71,7 +71,8 @@ export class Midi {
             const mapped = this.#cc.get(`${status & 0x0f}:${cc}`) ?? this.#cc.get(`-1:${cc}`);
             const p = mapped?.plugin.params.find((q) => q.id === mapped.id);
             if (mapped && p) {
-                host.schedule(
+                // On the plug-in's own host, which needn't be this one.
+                mapped.plugin.host.schedule(
                     { type: "param", id: p.id, value: p.min + (value / 127) * (p.max - p.min) },
                     undefined,
                     mapped.plugin.id,

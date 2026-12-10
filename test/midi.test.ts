@@ -287,7 +287,7 @@ test("Web MIDI input: every message reaches the host, sysex only when asked for;
     const midiIn = new Midi(host);
     const indicated: unknown[] = [];
     const indicate = async (...args: unknown[]) => void indicated.push(args);
-    const plugin = { id: 4, params: [{ id: 9, min: 0, max: 2 }], indicate } as unknown as WclapPlugin;
+    const plugin = { id: 4, host, params: [{ id: 9, min: 0, max: 2 }], indicate } as unknown as WclapPlugin;
     midiIn.mapCC(74, plugin, 9);
     assert.deepEqual(indicated, [[9, { mapping: { label: "CC 74", description: "MIDI CC 74" } }]], "told it's mapped");
     const stop = await midiIn.connect();
@@ -307,6 +307,30 @@ test("Web MIDI input: every message reaches the host, sysex only when asked for;
     assert.deepEqual(indicated[1], [9, { mapping: null }], "told it's unmapped");
     await new Midi(host).connect({ sysex: true });
     assert.deepEqual(asked[1], { sysex: true });
+});
+
+test("a CC mapped to a plug-in in another host moves it there; the notes stay here", async () => {
+    const { input } = fakeAccess();
+    const here = fakeHost();
+    const there = fakeHost();
+    const plugin = {
+        id: 4,
+        host: there.host,
+        params: [{ id: 9, min: 0, max: 2 }],
+        indicate: async () => undefined,
+    } as unknown as WclapPlugin;
+    const midiIn = new Midi(here.host);
+    midiIn.mapCC(1, plugin, 9);
+    const stop = await midiIn.connect();
+    input.send([0xb0, 1, 127]);
+    input.send([0x90, 60, 100]);
+    stop();
+    assert.deepEqual(there.scheduled, [{ type: "param", id: 9, value: 2 }]);
+    assert.deepEqual(here.scheduled, []);
+    assert.deepEqual(
+        here.sent.map((s) => s.bytes),
+        [[0x90, 60, 100]],
+    );
 });
 
 test("connectMidiOut sends every midiout message's bytes at its time", () => {
